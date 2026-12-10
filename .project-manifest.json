@@ -1,0 +1,194 @@
+{
+  "name": "Contingency Grove",
+  "project_shape": "library",
+  "modules": [
+    {
+      "id": "model",
+      "responsibility": "冻结概率动力学与选项",
+      "path": "src/model"
+    },
+    {
+      "id": "oracle",
+      "responsibility": "精确 Bellman 和指定策略估值",
+      "path": "src/oracle"
+    },
+    {
+      "id": "sim",
+      "responsibility": "概率抽样和 rollout",
+      "path": "src/sim"
+    },
+    {
+      "id": "tree",
+      "responsibility": "访问选择、树扩展、矩统计及预算",
+      "path": "src/tree"
+    },
+    {
+      "id": "session",
+      "responsibility": "增量搜索和回放后重规划",
+      "path": "src/session"
+    },
+    {
+      "id": "analysis",
+      "responsibility": "路径证据与推荐遗憾",
+      "path": "src/analysis"
+    }
+  ],
+  "workflows": [
+    {
+      "id": "bellman",
+      "name": "精确有限时域规划",
+      "entry": "exactPolicy",
+      "module_ids": [
+        "model",
+        "oracle",
+        "analysis"
+      ],
+      "steps": [
+        "从零续值向上滚动",
+        "比较一层和两层的最优行动"
+      ],
+      "success": "视界变化时首选切换且价值手算一致",
+      "failure": "无效状态拒绝",
+      "verification": "npm run demo -- bellman"
+    },
+    {
+      "id": "chance",
+      "name": "机会分支的经验质量",
+      "entry": "startPlanning().advance",
+      "module_ids": [
+        "session",
+        "model",
+        "tree",
+        "sim"
+      ],
+      "steps": [
+        "UCT 选择行动",
+        "按各结果概率抽样并回传"
+      ],
+      "success": "访问次数能对账且样本比例接近给定概率",
+      "failure": "坏的概率质量拒绝",
+      "verification": "npm run demo -- chance"
+    },
+    {
+      "id": "budget",
+      "name": "根级内存上限",
+      "entry": "startPlanning().space",
+      "module_ids": [
+        "session",
+        "model",
+        "tree",
+        "sim"
+      ],
+      "steps": [
+        "节点上限设置为一",
+        "在未扩展分支 rollout"
+      ],
+      "success": "只驻留一个节点仍获得正确推荐",
+      "failure": "不合法上限拒绝",
+      "verification": "npm run demo -- budget"
+    },
+    {
+      "id": "incremental",
+      "name": "分段推进一致性",
+      "entry": "startPlanning().advance",
+      "module_ids": [
+        "session",
+        "model",
+        "tree",
+        "sim"
+      ],
+      "steps": [
+        "分两次调用推进",
+        "与同种子单次运行比对"
+      ],
+      "success": "预算一致时完整根报告相同",
+      "failure": "负次数拒绝",
+      "verification": "npm run demo -- incremental"
+    },
+    {
+      "id": "replay",
+      "name": "观测路径重规划",
+      "entry": "replanAfter",
+      "module_ids": [
+        "session",
+        "analysis",
+        "model",
+        "tree",
+        "sim"
+      ],
+      "steps": [
+        "按结果序号跟踪实际发生事件",
+        "从新状态搜索剩余时域"
+      ],
+      "success": "得到合法后续行动及可复算路径概率",
+      "failure": "未知序号拒绝",
+      "verification": "npm run demo -- replay"
+    },
+    {
+      "id": "policy",
+      "name": "指定策略估值",
+      "entry": "evaluatePolicy",
+      "module_ids": [
+        "model",
+        "oracle",
+        "analysis"
+      ],
+      "steps": [
+        "递归评估状态深度配对",
+        "与精确最优和固定动作对照"
+      ],
+      "success": "最优 2.75，固定动作 1.6",
+      "failure": "策略选出非法动作拒绝",
+      "verification": "npm run demo -- policy"
+    },
+    {
+      "id": "regret",
+      "name": "搜索建议的精确遗憾",
+      "entry": "actionRegret",
+      "module_ids": [
+        "session",
+        "tree",
+        "oracle",
+        "analysis",
+        "model"
+      ],
+      "steps": [
+        "对早期和后期推荐查精确行动价值",
+        "求机会损失"
+      ],
+      "success": "样例从 1.15 下降为零",
+      "failure": "不在同场景的行动拒绝",
+      "verification": "npm run demo -- regret"
+    },
+    {
+      "id": "terminal",
+      "name": "终止状态",
+      "entry": "startPlanning().report",
+      "module_ids": [
+        "session",
+        "model",
+        "tree",
+        "oracle"
+      ],
+      "steps": [
+        "从吸收状态请求搜索",
+        "与精确终止值交叉验证"
+      ],
+      "success": "零机会抽样与空推荐",
+      "failure": "悬空状态引用拒绝",
+      "verification": "npm run demo -- terminal"
+    }
+  ],
+  "complexity": {
+    "mechanisms": [
+      "短视的立即收益与两步条件回报不等",
+      "机会分支必须抽样，行动分支才用于 UCT 选择",
+      "预算耗尽只停止扩展，不能截断未来收益",
+      "随机状态、树和访问数必须共用同一进度",
+      "同目的地不同事件的奖励和概率可能不同",
+      "不能缓存同状态不同剩余时域的价值为同一项",
+      "推荐值近似不能代替精确行动条件值",
+      "无动作状态或零时域都不应付出后续奖励"
+    ]
+  }
+}

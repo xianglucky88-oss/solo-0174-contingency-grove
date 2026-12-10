@@ -1,0 +1,44 @@
+{
+  "project_shape": "library",
+  "language": "JavaScript (ESM)",
+  "runtime": "Node.js 20.20.2",
+  "source_extensions": [
+    ".js"
+  ],
+  "build_command": "npm run build",
+  "testing": "deferred",
+  "workflow_checks": [
+    {
+      "workflow_id": "bellman",
+      "command": "npm run demo -- bellman"
+    },
+    {
+      "workflow_id": "chance",
+      "command": "npm run demo -- chance"
+    },
+    {
+      "workflow_id": "budget",
+      "command": "npm run demo -- budget"
+    },
+    {
+      "workflow_id": "incremental",
+      "command": "npm run demo -- incremental"
+    },
+    {
+      "workflow_id": "replay",
+      "command": "npm run demo -- replay"
+    },
+    {
+      "workflow_id": "policy",
+      "command": "npm run demo -- policy"
+    },
+    {
+      "workflow_id": "regret",
+      "command": "npm run demo -- regret"
+    },
+    {
+      "workflow_id": "terminal",
+      "command": "npm run demo -- terminal"
+    }
+  ]
+}

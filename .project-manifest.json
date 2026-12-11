@@ -106,6 +106,28 @@
       "verification": "npm run demo -- incremental"
     },
     {
+      "id": "equivalence",
+      "name": "等价结果行写法一致",
+      "entry": "startPlanning().advance + report.audit + replanAfter",
+      "module_ids": [
+        "model",
+        "tree",
+        "session",
+        "sim",
+        "analysis"
+      ],
+      "steps": [
+        "重排结果行、拆分同一续搜、任意正权归一",
+        "比对推荐、规范分支访问量与驻留节点",
+        "预算耗尽转模拟时同样比对",
+        "原序号抽样比例与审计三态",
+        "记录路径交回原序号回放并核对分段一致性"
+      ],
+      "success": "等价写法逐字段一致且记录可回放",
+      "failure": "概率质量非法或未知序号拒绝",
+      "verification": "npm run demo -- equivalence"
+    },
+    {
       "id": "replay",
       "name": "观测路径重规划",
       "entry": "replanAfter",
@@ -188,7 +210,8 @@
       "同目的地不同事件的奖励和概率可能不同",
       "不能缓存同状态不同剩余时域的价值为同一项",
       "推荐值近似不能代替精确行动条件值",
-      "无动作状态或零时域都不应付出后续奖励"
+      "无动作状态或零时域都不应付出后续奖励",
+      "结果行重排或同续搜拆行必须按归一后的(后续状态,奖励)规范等价，抽样身份与续搜节点按规范分支共享"
     ]
   }
 }

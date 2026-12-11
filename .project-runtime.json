@@ -25,6 +25,10 @@
       "command": "npm run demo -- incremental"
     },
     {
+      "workflow_id": "equivalence",
+      "command": "npm run demo -- equivalence"
+    },
+    {
       "workflow_id": "replay",
       "command": "npm run demo -- replay"
     },

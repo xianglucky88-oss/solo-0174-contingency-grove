@@ -1,5 +1,6 @@
 import { outcomeTable } from './outcomes.js';
 import { stateKey } from './state-id.js';
+import { canonicalPlan } from './canonical.js';
 
 export function actionTable(inputs) {
   if (!Array.isArray(inputs) || inputs.length > 64) throw new RangeError('Expected at most 64 actions per state');
@@ -8,6 +9,7 @@ export function actionTable(inputs) {
     const id = stateKey(input.id);
     if (keys.has(id)) throw new RangeError('Duplicate state-local action id');
     keys.add(id);
-    return Object.freeze({ id, outcomes: outcomeTable(input.outcomes) });
+    const outcomes = outcomeTable(input.outcomes);
+    return Object.freeze({ id, outcomes, canonical: canonicalPlan(outcomes) });
   }));
 }

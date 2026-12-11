@@ -1,5 +1,7 @@
 import { returns } from './moments.js';
 
 export function actionEdge(action) {
-  return { action, returns: returns(), outcomes: new Map(), sampled: new Map() };
+  // sampled: original ordinal -> draw count for the current original table.
+  // branches: canonical group key -> shared continuation branch state.
+  return { action, returns: returns(), sampled: new Map(), branches: new Map() };
 }

@@ -12,11 +12,11 @@
 
 ## 模块职责
 
-- `src/model` 负责冻结概率动力学与选项。
+- `src/model` 负责冻结概率动力学、选项与结果行的规范等价分组。
 - `src/oracle` 负责精确 Bellman 和指定策略估值。
 - `src/sim` 负责概率抽样和 rollout。
 - `src/tree` 负责访问选择、树扩展、矩统计及预算。
-- `src/session` 负责增量搜索和回放后重规划。
+- `src/session` 负责增量搜索、实际工序记录和回放后重规划。
 - `src/analysis` 负责路径证据与推荐遗憾。
 
 ## API 与验证
@@ -29,5 +29,8 @@
 - `evaluatePolicy` 递归评估状态深度配对，随后与精确最优和固定动作对照。最优 2.75，固定动作 1.6。策略选出非法动作拒绝。
 - `actionRegret` 对早期和后期推荐查精确行动价值，随后求机会损失。样例从 1.15 下降为零。不在同场景的行动拒绝。
 - `startPlanning().report` 从吸收状态请求搜索，随后与精确终止值交叉验证。零机会抽样与空推荐。悬空状态引用拒绝。
+- 结果行等价：同一行动的结果表在 `(后续状态, 即时奖励, 输入权重归一概率)` 上相同时，无论重排原序号还是把同一续搜拆成合计概率相同的多行（含任意正权归一），固定种子、策略与推进次数下的推荐、行动矩、规范分支访问量、续搜节点访问量与驻留节点用量必须逐字段一致；`nodeLimit` 耗尽转入 rollout 的过程同样一致。模型以 `action.canonical` 暴露规范分组，抽样仍按当前原表各序号概率命中并返回原序号。
+- 调度对账：根报告逐原序号给出抽中次数 `draws/drawn`、共同对应的规范续搜分支 `branch`，以及分别可核对的 `resident/expanded`（续搜节点驻留）与 `simulated/budgetFallback/fallbackDraws`（预算耗尽转模拟）；`actions[].branches` 给出规范分支到原序号集合的映射。`startPlanning().audit()` 汇总同一账本与节点用量。
+- 工序记录与回放：每次模拟记录含树下降和 rollout 全部步骤的实际路径 `records()[].path`（`[{ action, ordinal }]`，附终点、剩余时域、折扣奖励与路径概率快照）；该路径可直接交给 `replanAfter` 复算并对上终点、奖励与剩余时域。分多次 `advance` 累积的记录与完整报告和一次推进到同一进度 deepEqual。
 
-`npm run build` 校验入口并加载运行依赖图。`npm run demo` 以合成数据调用发布入口，输出可独立复算的结果。独立测试套件后续建设。
+`npm run build` 校验入口并加载运行依赖图。`npm run demo` 以合成数据调用发布入口，输出可独立复算的结果；`npm test` 运行 `test/` 下的 node:test 套件。独立测试套件后续建设。

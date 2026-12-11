@@ -6,7 +6,8 @@
     ".js"
   ],
   "build_command": "npm run build",
-  "testing": "deferred",
+  "test_command": "npm test",
+  "testing": "node:test suite in test/evidence.test.js (17 cases)",
   "workflow_checks": [
     {
       "workflow_id": "bellman",
@@ -39,6 +40,30 @@
     {
       "workflow_id": "terminal",
       "command": "npm run demo -- terminal"
+    },
+    {
+      "workflow_id": "evidence",
+      "command": "npm run demo -- evidence"
+    },
+    {
+      "workflow_id": "evidencePolicy",
+      "command": "npm run demo -- evidencePolicy"
+    },
+    {
+      "workflow_id": "evidenceLate",
+      "command": "npm run demo -- evidenceLate"
+    },
+    {
+      "workflow_id": "evidenceConflict",
+      "command": "npm run demo -- evidenceConflict"
+    },
+    {
+      "workflow_id": "evidenceInvariance",
+      "command": "npm run demo -- evidenceInvariance"
+    },
+    {
+      "workflow_id": "evidenceRare",
+      "command": "npm run demo -- evidenceRare"
     }
   ]
 }

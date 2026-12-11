@@ -31,6 +31,11 @@
       "id": "analysis",
       "responsibility": "路径证据与推荐遗憾",
       "path": "src/analysis"
+    },
+    {
+      "id": "evidence",
+      "responsibility": "按起点与步骤分批片段的整批条件推断：累计相容概率、三类终止时点分布、折扣回报矩、条件取样、晚到片段核对、矛盾核与偏差定位",
+      "path": "src/evidence"
     }
   ],
   "workflows": [
@@ -177,6 +182,100 @@
       "success": "零机会抽样与空推荐",
       "failure": "悬空状态引用拒绝",
       "verification": "npm run demo -- terminal"
+    },
+    {
+      "id": "evidence",
+      "name": "整批片段条件推断",
+      "entry": "createBatchEvidence().addFragments().report",
+      "module_ids": [
+        "evidence",
+        "model",
+        "oracle"
+      ],
+      "steps": [
+        "按起点权重与同一随机策略计算累计相容概率",
+        "合并同一步片段并给出三类终止时点分布与回报矩",
+        "按权重乘相容概率归一整批份额"
+      ],
+      "success": "手算 Q=2.0016/7、均值 2.71752/2.0016、alpha 罕见路径 q=8e-4 与 G=4.7 一致",
+      "failure": "未知起点/坏权重/坏容差拒绝，不相容起点明确标记",
+      "verification": "npm run demo -- evidence"
+    },
+    {
+      "id": "evidencePolicy",
+      "name": "随机指定策略的条件分布核对",
+      "entry": "createBatchEvidence().sample",
+      "module_ids": [
+        "evidence"
+      ],
+      "steps": [
+        "仅约束第一步动作 go",
+        "精确 DP 与枚举 oracle、4000 次条件样本互验"
+      ],
+      "success": "均值 6.2984、方差 0.00255744，抽样停机频率接近 0.999",
+      "failure": "策略概率和不为一拒绝",
+      "verification": "npm run demo -- evidencePolicy"
+    },
+    {
+      "id": "evidenceLate",
+      "name": "晚到片段的旧样本与起点相容核对",
+      "entry": "addFragments(late).late",
+      "module_ids": [
+        "evidence"
+      ],
+      "steps": [
+        "先抽旧样本",
+        "晚到同一步序号片段与起点零步停机动作片段",
+        "逐条标注旧样本留存与起点相容翻转"
+      ],
+      "success": "仅 ordinal=1 的旧样本留存，HALT 起点翻为不相容且其空路径样本被拒",
+      "failure": "回放越界或终止后动作拒绝",
+      "verification": "npm run demo -- evidenceLate"
+    },
+    {
+      "id": "evidenceConflict",
+      "name": "全正权起点矛盾的最小片段核与来源",
+      "entry": "session.contradiction",
+      "module_ids": [
+        "evidence"
+      ],
+      "steps": [
+        "两个正权起点均被片段否定",
+        "贪心删除求包含极小矛盾核并汇总来源"
+      ],
+      "success": "batchContradiction=true，冗余同组片段被剔除，来源 team-a/team-b 齐全",
+      "failure": "零权起点不相容不单独构成整批矛盾",
+      "verification": "npm run demo -- evidenceConflict"
+    },
+    {
+      "id": "evidenceInvariance",
+      "name": "批次划分与起点顺序不变性及偏差定位",
+      "entry": "locateFirstDeviation",
+      "module_ids": [
+        "evidence"
+      ],
+      "steps": [
+        "同一记录按整批/逐条/按步骤分批与起点逆序重算",
+        "以 1e-12 容差逐格比较并定位被篡改的起点步骤单元"
+      ],
+      "success": "三种划分报告等价，篡改被定位到 alpha step 0 累计概率",
+      "failure": "容差按调用方给定 atol/rtol",
+      "verification": "npm run demo -- evidenceInvariance"
+    },
+    {
+      "id": "evidenceRare",
+      "name": "极罕见证据的无条件拒绝取样与可核对路径概率",
+      "entry": "session.sample + replayEvidencePath",
+      "module_ids": [
+        "evidence"
+      ],
+      "steps": [
+        "60 步 1e-6 稀有链全部序号约束",
+        "对数域后验核取样，BigInt 有理概率核对下溢路径"
+      ],
+      "success": "logQ≈-828.93，普通概率显示 0 但精确有理串可核对，单样本工作量 60≤上界 120",
+      "failure": "取样工作量上界与相容概率无关",
+      "verification": "npm run demo -- evidenceRare"
     }
   ],
   "complexity": {

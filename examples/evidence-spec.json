@@ -1,0 +1,231 @@
+{
+  "horizon": 3,
+  "discount": 0.9,
+  "seed": 11,
+  "stopStates": [
+    "STOP",
+    "HALT"
+  ],
+  "states": [
+    {
+      "id": "A",
+      "actions": [
+        {
+          "id": "go",
+          "outcomes": [
+            {
+              "next": "B",
+              "reward": 0,
+              "probability": 0.999
+            },
+            {
+              "next": "C",
+              "reward": 2,
+              "probability": 0.001
+            }
+          ]
+        },
+        {
+          "id": "wait",
+          "outcomes": [
+            {
+              "next": "A",
+              "reward": 0,
+              "probability": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "B",
+      "actions": [
+        {
+          "id": "finish",
+          "outcomes": [
+            {
+              "next": "STOP",
+              "reward": 7,
+              "probability": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C",
+      "actions": [
+        {
+          "id": "collect",
+          "outcomes": [
+            {
+              "next": "END",
+              "reward": 3,
+              "probability": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "STOP",
+      "actions": [
+        {
+          "id": "leave",
+          "outcomes": [
+            {
+              "next": "A",
+              "reward": 100,
+              "probability": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "END",
+      "actions": []
+    },
+    {
+      "id": "HALT",
+      "actions": []
+    },
+    {
+      "id": "X",
+      "actions": [
+        {
+          "id": "only",
+          "outcomes": [
+            {
+              "next": "END",
+              "reward": 1,
+              "probability": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "L",
+      "actions": [
+        {
+          "id": "loop",
+          "outcomes": [
+            {
+              "next": "L",
+              "reward": 1,
+              "probability": 1
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "policy": {
+    "mode": "table",
+    "table": {
+      "A": {
+        "0": {
+          "go": 0.8,
+          "wait": 0.2
+        },
+        "*": {
+          "go": 1,
+          "wait": 0
+        }
+      },
+      "B": {
+        "finish": 1
+      },
+      "C": {
+        "collect": 1
+      },
+      "STOP": {
+        "leave": 1
+      },
+      "X": {
+        "only": 1
+      },
+      "L": {
+        "loop": 1
+      }
+    }
+  },
+  "starts": [
+    {
+      "id": "alpha",
+      "state": "A",
+      "weight": 2
+    },
+    {
+      "id": "beta",
+      "state": "HALT",
+      "weight": 1
+    },
+    {
+      "id": "gamma",
+      "state": "X",
+      "weight": 0
+    },
+    {
+      "id": "delta",
+      "state": "A",
+      "weight": 3
+    },
+    {
+      "id": "iota",
+      "state": "L",
+      "weight": 1
+    }
+  ],
+  "batches": [
+    [
+      {
+        "id": "alpha-action-0",
+        "start": "alpha",
+        "step": 0,
+        "action": "go",
+        "source": "field-team-1"
+      },
+      {
+        "id": "alpha-ordinal-0",
+        "start": "alpha",
+        "step": 0,
+        "ordinal": 1,
+        "source": "field-team-1"
+      }
+    ],
+    [
+      {
+        "id": "alpha-action-1",
+        "start": "alpha",
+        "step": 1,
+        "action": "collect",
+        "source": "field-team-2"
+      },
+      {
+        "id": "alpha-ordinal-1",
+        "start": "alpha",
+        "step": 1,
+        "ordinal": 0,
+        "source": "field-team-2"
+      },
+      {
+        "id": "delta-bad-ordinal",
+        "start": "delta",
+        "step": 0,
+        "ordinal": 5,
+        "source": "inspector-z"
+      }
+    ]
+  ],
+  "sample": {
+    "startId": "alpha",
+    "count": 3,
+    "seed": 11
+  },
+  "batchSample": {
+    "count": 200,
+    "seed": 12
+  }
+}

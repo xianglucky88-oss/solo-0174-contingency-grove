@@ -4,7 +4,8 @@ function close(value, expected, tolerance = 1e-8) {
   assert.ok(Math.abs(value - expected) <= tolerance, `Expected ${value} within ${tolerance} of ${expected}`);
 }
 
-import { createDynamics, startPlanning, replanAfter, exactPolicy, evaluatePolicy, actionRegret } from '../src/index.js';
+import { createDynamics, startPlanning, replanAfter, exactPolicy, evaluatePolicy, actionRegret, createBatchEvidence, locateFirstDeviation, enumerateStart } from '../src/index.js';
+import { EVIDENCE_STATES, EVIDENCE_STOP_STATES, evidencePolicy, EVIDENCE_STARTS, MAIN_RECORDS, HAND, buildMainSession } from './evidence-cases.js';
 
 const inputs = [
   { id: 'start', actions: [
@@ -83,6 +84,213 @@ const workflows = {
     assert.equal(exact()('end').value, 0);
     assert.throws(() => createDynamics([{ id: 'start', actions: inputs[0].actions }]), RangeError);
     return search.report();
+  },
+  evidence() {
+    const session = buildMainSession(createBatchEvidence);
+    const report = session.report();
+    const alpha = report.starts.find((s) => s.id === 'alpha');
+    const delta = report.starts.find((s) => s.id === 'delta');
+    const beta = report.starts.find((s) => s.id === 'beta');
+    const gamma = report.starts.find((s) => s.id === 'gamma');
+    const iota = report.starts.find((s) => s.id === 'iota');
+
+    close(alpha.compatibilityProbability, HAND.rareFullPath.q, 1e-12);
+    close(alpha.return.mean, HAND.alphaReturn, 1e-12);
+    assert.equal(alpha.return.variance, 0);
+    assert.equal(alpha.endings.natural.byTime[0].time, 2);
+    assert.equal(beta.endings.stop.byTime[0].time, 0);
+    assert.equal(gamma.endings.natural.byTime[0].time, 1);
+    close(iota.return.mean, HAND.iotaReturn, 1e-12);
+    assert.equal(iota.endings.expire.byTime[0].time, 3);
+
+    close(report.batch.compatibilityProbability, HAND.batchQ, 1e-12);
+    close(report.batch.return.mean, HAND.batchMean, 1e-10);
+    const shares = Object.fromEntries(report.batch.shares.map((row) => [row.id, row.share]));
+    close(shares.alpha, HAND.alphaShare, 1e-10);
+    close(shares.beta, HAND.betaShare, 1e-10);
+    close(shares.iota, HAND.betaShare, 1e-10);
+    assert.equal(shares.gamma, 0);
+    assert.equal(shares.delta, 0);
+
+    assert.equal(delta.compatible, false);
+    assert.equal(delta.conflictCore[0].id, 'delta-bad-ordinal');
+    assert.equal(delta.conflictCore[0].source, 'inspector-z');
+    const firstLedgerAlpha = report.ledger[0].starts.find((row) => row.startId === 'alpha');
+    close(firstLedgerAlpha.compatibilityProbability, 8e-4, 1e-12);
+    close(alpha.stepTrace[0].cumulativeProbability, 8e-4, 1e-12);
+    close(alpha.stepTrace[1].cumulativeProbability, 8e-4, 1e-12);
+
+    const samples = session.sample({ startId: 'alpha', count: 50, seed: 11 });
+    assert.ok(samples.every((s) => s.path.length === 2
+      && s.path[0].action === 'go' && s.path[0].ordinal === 1
+      && s.path[1].action === 'collect' && s.path[1].ordinal === 0
+      && s.termination.kind === 'natural' && s.termination.time === 2));
+    assert.ok(samples.every((s) => s.samplingWork <= s.workBoundPerSample));
+    assert.ok(samples.every((s) => session.verifySample(s).ok));
+
+    const contradiction = session.contradiction();
+    assert.equal(contradiction.batchContradiction, false);
+    return {
+      batchCompatibility: report.batch.compatibilityProbability,
+      batchMeanReturn: report.batch.return.mean,
+      batchVariance: report.batch.return.variance,
+      shares,
+      alpha: { q: alpha.compatibilityProbability, mean: alpha.return.mean, endings: { stop: alpha.endings.stop.mass, natural: alpha.endings.natural.mass, expire: alpha.endings.expire.mass } },
+      ledgerSteps: report.ledger.map((row) => ({ seq: row.seq, batchQ: row.batch.compatibilityProbability, alphaQ: row.starts.find((r) => r.startId === 'alpha').compatibilityProbability })),
+      samples: samples.length,
+      contradictionSources: contradiction.sources,
+    };
+  },
+  evidencePolicy() {
+    const session = createBatchEvidence(EVIDENCE_STATES, evidencePolicy, [{ id: 'alpha', state: 'A', weight: 1 }], {
+      horizon: 3, discount: 0.9, stopStates: EVIDENCE_STOP_STATES,
+    });
+    session.addFragments([{ start: 'alpha', step: 0, action: 'go', source: 'demo' }]);
+    const r = session.report().starts[0];
+    close(r.compatibilityProbability, HAND.actionGoOnly.q, 1e-12);
+    close(r.endings.stop.mass, HAND.actionGoOnly.stopTime2, 1e-12);
+    close(r.endings.natural.mass, HAND.actionGoOnly.naturalTime2, 1e-12);
+    close(r.return.mean, HAND.actionGoOnly.mean, 1e-10);
+    close(r.return.variance, HAND.actionGoOnly.variance, 1e-10);
+    const oracle = enumerateStart(session.model, session.policy, { id: 'alpha', state: 'A' }, 3, 0.9, new Map([[0, { action: { value: 'go' } }]]));
+    close(oracle.q, r.compatibilityProbability, 1e-12);
+    close(oracle.mean, r.return.mean, 1e-12);
+    close(oracle.variance, r.return.variance, 1e-12);
+    const samples = session.sample({ startId: 'alpha', count: 4000, seed: 42 });
+    const stopFrequency = samples.filter((s) => s.termination.kind === 'stop').length / samples.length;
+    assert.ok(Math.abs(stopFrequency - 0.999) < 0.03, `stop frequency ${stopFrequency}`);
+    assert.ok(samples.every((s) => session.verifySample(s).ok));
+    return { mean: r.return.mean, variance: r.return.variance, sampledStopFrequency: stopFrequency, oracleMean: oracle.mean };
+  },
+  evidenceLate() {
+    const session = createBatchEvidence(EVIDENCE_STATES, evidencePolicy, [
+      { id: 'alpha', state: 'A', weight: 2 },
+      { id: 'beta', state: 'HALT', weight: 1 },
+    ], { horizon: 3, discount: 0.9, stopStates: EVIDENCE_STOP_STATES });
+    session.addFragments([{ id: 'go0', start: 'alpha', step: 0, action: 'go', source: 'field-team-1' }]);
+    const alphaSamples = session.sample({ startId: 'alpha', count: 3000, seed: 21 });
+    session.sample({ startId: 'beta', count: 1, seed: 22 });
+    const late = session.addFragments([
+      { id: 'rare-ord', start: 'alpha', step: 0, ordinal: 1, source: 'field-team-2' },
+      { id: 'beta-go', start: 'beta', step: 0, action: 'go', source: 'late-inspector' },
+    ]);
+    const allSamples = new Map(session.samples().map((s) => [s.sampleId, s]));
+    const alphaRows = late.late.samples.filter((row) => row.startId === 'alpha');
+    const retained = alphaRows.filter((row) => row.retained);
+    const rejected = alphaRows.filter((row) => !row.retained);
+    assert.ok(retained.every((row) => allSamples.get(row.sampleId).path[0].ordinal === 1));
+    assert.ok(rejected.every((row) => allSamples.get(row.sampleId).path[0].ordinal === 0));
+    const betaRow = late.late.samples.find((row) => row.startId === 'beta');
+    assert.equal(betaRow.retained, false);
+    assert.equal(betaRow.violation.reason, 'processEndedBeforeRecordedStep');
+    const betaStart = late.late.starts.find((row) => row.startId === 'beta');
+    assert.equal(betaStart.compatibleBefore, true);
+    assert.equal(betaStart.compatibleAfter, false);
+    assert.equal(session.samples({ compatibleOnly: true }).length, retained.length);
+    return {
+      alphaDrawn: alphaSamples.length,
+      alphaRetained: retained.length,
+      alphaRejected: rejected.length,
+      betaOldSampleRetained: betaRow.retained,
+      betaCompatibleAfterLate: betaStart.compatibleAfter,
+      lateSources: late.ledger.sources,
+    };
+  },
+  evidenceConflict() {
+    const session = createBatchEvidence(EVIDENCE_STATES, evidencePolicy, [
+      { id: 'P', state: 'A', weight: 1 },
+      { id: 'Q', state: 'HALT', weight: 2 },
+    ], { horizon: 3, discount: 0.9, stopStates: EVIDENCE_STOP_STATES });
+    session.addFragments([
+      { id: 'p-bad', start: 'P', step: 0, ordinal: 9, source: 'team-a' },
+      { id: 'p-go', start: 'P', step: 0, action: 'go', source: 'team-a' },
+      { id: 'q-stop', start: 'Q', step: 0, action: 'go', source: 'team-b' },
+    ]);
+    const contradiction = session.contradiction();
+    assert.equal(contradiction.batchContradiction, true);
+    assert.deepEqual(contradiction.sources, ['team-a', 'team-b']);
+    const pCore = contradiction.cores.find((c) => c.startId === 'P');
+    assert.equal(pCore.core.length, 1);
+    assert.equal(pCore.core[0].id, 'p-bad');
+    const qCore = contradiction.cores.find((c) => c.startId === 'Q');
+    assert.equal(qCore.core[0].id, 'q-stop');
+    return {
+      batchContradiction: contradiction.batchContradiction,
+      sources: contradiction.sources,
+      cores: contradiction.cores.map((c) => ({ startId: c.startId, core: c.core.map((f) => f.id), sources: c.sources })),
+    };
+  },
+  evidenceInvariance() {
+    const make = (starts) => createBatchEvidence(EVIDENCE_STATES, evidencePolicy, starts, {
+      horizon: 3, discount: 0.9, stopStates: EVIDENCE_STOP_STATES,
+    });
+    const allAtOnce = make(EVIDENCE_STARTS);
+    allAtOnce.addFragments(MAIN_RECORDS);
+    const oneByOne = make(EVIDENCE_STARTS);
+    for (const fragment of MAIN_RECORDS) oneByOne.addFragments([fragment]);
+    const grouped = make(EVIDENCE_STARTS);
+    grouped.addFragments(MAIN_RECORDS.slice(0, 2));
+    grouped.addFragments(MAIN_RECORDS.slice(2, 4));
+    grouped.addFragments(MAIN_RECORDS.slice(4));
+    const reversed = make([...EVIDENCE_STARTS].reverse());
+    reversed.addFragments(MAIN_RECORDS);
+    const reference = allAtOnce.report();
+    for (const [name, other] of [['one-by-one', oneByOne], ['grouped-by-step', grouped], ['reversed-start-order', reversed]]) {
+      const deviation = locateFirstDeviation(reference, other.report(), { atol: 1e-12, rtol: 1e-12 });
+      assert.ok(deviation.ok, `${name} reports diverge: ${JSON.stringify(deviation)}`);
+    }
+    const mutated = JSON.parse(JSON.stringify(reference));
+    const alphaTrace = mutated.starts.find((s) => s.id === 'alpha').stepTrace;
+    alphaTrace[0].cumulativeProbability *= 1 + 1e-3;
+    const deviation = locateFirstDeviation(reference, mutated, { atol: 1e-12, rtol: 1e-12 });
+    assert.equal(deviation.ok, false);
+    assert.equal(deviation.level, 'step');
+    assert.equal(deviation.startId, 'alpha');
+    assert.equal(deviation.step, 0);
+    return { partitionsChecked: 3, tolerance: { atol: 1e-12, rtol: 1e-12 }, firstDeviation: { level: deviation.level, startId: deviation.startId, step: deviation.step, key: deviation.key } };
+  },
+  evidenceRare() {
+    const L = 60;
+    const states = [];
+    for (let i = 0; i < L; i++) {
+      states.push({
+        id: `c${i}`,
+        actions: [{
+          id: 'go',
+          outcomes: [
+            { next: `c${i + 1}`, reward: 0, probability: 1e-6 },
+            { next: 'dead', reward: 0, probability: 1 - 1e-6 },
+          ],
+        }],
+      });
+    }
+    states.push({ id: `c${L}`, actions: [] });
+    states.push({ id: 'dead', actions: [] });
+    const policy = (_state, _step, ids) => Object.fromEntries(ids.map((id) => [id, 1]));
+    const session = createBatchEvidence(states, policy, [{ id: 'chain', state: 'c0', weight: 1 }], { horizon: L, discount: 1 });
+    session.addFragments(Array.from({ length: L }, (_, i) => ({ start: 'chain', step: i, ordinal: 0, source: 'rare-chain' })));
+    const report = session.report();
+    assert.equal(report.starts[0].compatible, true);
+    const sample = session.sample({ startId: 'chain', count: 1, seed: 7 });
+    assert.equal(sample.path.length, L);
+    assert.ok(sample.path.every((entry) => entry.ordinal === 0));
+    assert.equal(sample.termination.kind, 'natural');
+    assert.equal(sample.termination.time, L);
+    assert.ok(sample.samplingWork <= sample.workBoundPerSample);
+    assert.equal(sample.priorPathProbability.probability, 0); // double underflow
+    assert.ok(sample.priorPathProbability.log < -800);
+    assert.ok(session.verifySample(sample).ok);
+    return {
+      horizon: L,
+      compatibilityLog: report.starts[0].logCompatibility,
+      pathLogProbability: sample.priorPathProbability.log,
+      displayedProbability: sample.priorPathProbability.probability,
+      exactNumeratorDigits: sample.priorPathProbability.exact.numerator.length,
+      exactDenominatorDigits: sample.priorPathProbability.exact.denominator.length,
+      exactDecimalHead: sample.priorPathProbability.exact.decimal.slice(0, 34),
+      samplingWork: sample.samplingWork,
+      workBound: sample.workBoundPerSample,
+    };
   },
 };
 

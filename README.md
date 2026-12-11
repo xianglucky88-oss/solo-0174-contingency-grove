@@ -26,6 +26,7 @@ npm run demo
 | 观测路径重规划 | `npm run demo -- replay` | 得到合法后续行动及可复算路径概率 |
 | 指定策略估值 | `npm run demo -- policy` | 最优 2.75，固定动作 1.6 |
 | 搜索建议的精确遗憾 | `npm run demo -- regret` | 样例从 1.15 下降为零 |
+| 精度抵消与显示同值 | `npm run demo -- precision` | 真实值更高的靠后动作中选，显示舍入同值时遗憾仍可表示 |
 | 终止状态 | `npm run demo -- terminal` | 零机会抽样与空推荐 |
 
 部署形态为进程内库。项目规格见 [PROJECT_SPEC.md](PROJECT_SPEC.md)。合成演示覆盖公开接口和代表性边界，独立测试套件后续建设。
